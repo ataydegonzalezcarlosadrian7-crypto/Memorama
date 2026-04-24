@@ -1,0 +1,258 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Memorama: Componentes Electrónicos</title>
+    <!-- Script Externo Solicitado -->
+    <script src="https://pl29235810.profitablecpmratenetwork.com/34/46/83/344683d6a08dfb0f61731495e8dcb990.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+        :root {
+            --bg-color: #0f172a;
+            --accent: #38bdf8;
+            --success: #22c55e;
+        }
+
+        body {
+            font-family: 'JetBrains+Mono', monospace;
+            background-color: var(--bg-color);
+            color: #f1f5f9;
+            overflow-x: hidden;
+        }
+
+        /* Estilos para el efecto 3D de las cartas */
+        .memory-card {
+            perspective: 1000px;
+            height: 120px;
+            cursor: pointer;
+        }
+
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+        }
+
+        .memory-card.flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .card-front, .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            border: 2px solid rgba(56, 189, 248, 0.2);
+        }
+
+        .card-back {
+            background-color: #1e293b;
+            background-image: radial-gradient(var(--accent) 1px, transparent 0);
+            background-size: 15px 15px;
+        }
+
+        .card-front {
+            background-color: #334155;
+            color: var(--accent);
+            transform: rotateY(180deg);
+            font-size: 2.5rem;
+        }
+
+        .card-front.matched {
+            border-color: var(--success);
+            background-color: rgba(34, 197, 94, 0.1);
+        }
+
+        @keyframes success-pop {
+            0% { transform: scale(1) rotateY(180deg); }
+            50% { transform: scale(1.1) rotateY(180deg); }
+            100% { transform: scale(1) rotateY(180deg); }
+        }
+
+        .matched .card-front {
+            animation: success-pop 0.4s ease-out;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 min-h-screen flex flex-col items-center">
+
+    <div class="max-w-4xl w-full">
+        <header class="text-center mb-6">
+            <h1 class="text-4xl font-bold text-sky-400 mb-1">ELECTRO-MEMO</h1>
+            <p class="text-slate-400">Empareja los componentes del circuito</p>
+        </header>
+
+        <div class="flex justify-between items-center mb-6 bg-slate-800/50 p-4 rounded-xl border border-slate-700">
+            <div class="text-lg">Movimientos: <span id="moves" class="text-sky-400 font-bold">0</span></div>
+            <div class="text-lg">Tiempo: <span id="timer" class="text-sky-400 font-bold">00:00</span></div>
+            <button id="reset-btn" class="bg-sky-600 hover:bg-sky-500 px-4 py-2 rounded-lg font-bold transition-colors">
+                Reiniciar
+            </button>
+        </div>
+
+        <div id="game-grid" class="grid grid-cols-4 sm:grid-cols-4 md:grid-cols-5 gap-3 md:gap-4">
+            <!-- Las cartas se generan aquí -->
+        </div>
+    </div>
+
+    <!-- Modal de Victoria -->
+    <div id="win-modal" class="fixed inset-0 bg-black/90 hidden items-center justify-center z-50 p-4">
+        <div class="bg-slate-800 p-8 rounded-2xl border-2 border-success max-w-sm w-full text-center">
+            <div class="text-6xl mb-4">🏆</div>
+            <h2 class="text-3xl font-bold text-white mb-2">¡Memoria Perfecta!</h2>
+            <p id="final-stats" class="text-slate-400 mb-6"></p>
+            <button onclick="location.reload()" class="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-3 rounded-xl transition-all">
+                Jugar de Nuevo
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Iconos/Emojis que representan componentes electrónicos
+        const COMPONENTS = [
+            { icon: '🔋', name: 'Batería' },
+            { icon: '💡', name: 'LED' },
+            { icon: '〰️', name: 'Resistor' },
+            { icon: '⫧', name: 'Capacitor' },
+            { icon: '⏚', name: 'Tierra' },
+            { icon: '⚡', name: 'Voltaje' },
+            { icon: '🌀', name: 'Inductor' },
+            { icon: '🎚️', name: 'Potenciómetro' },
+            { icon: '⏻', name: 'Interruptor' },
+            { icon: '📟', name: 'Display' }
+        ];
+
+        let cards = [];
+        let flippedCards = [];
+        let matchedPairs = 0;
+        let moves = 0;
+        let timerSeconds = 0;
+        let timerInterval;
+        let isLockBoard = false;
+
+        function initGame() {
+            const grid = document.getElementById('game-grid');
+            grid.innerHTML = '';
+            cards = [...COMPONENTS, ...COMPONENTS]; // Duplicar para crear pares
+            cards.sort(() => Math.random() - 0.5); // Barajar
+
+            cards.forEach((item, index) => {
+                const card = document.createElement('div');
+                card.className = 'memory-card';
+                card.dataset.name = item.name;
+                card.innerHTML = `
+                    <div class="card-inner">
+                        <div class="card-back"></div>
+                        <div class="card-front">${item.icon}</div>
+                    </div>
+                `;
+                card.addEventListener('click', flipCard);
+                grid.appendChild(card);
+            });
+
+            resetStats();
+            startTimer();
+        }
+
+        function flipCard() {
+            if (isLockBoard) return;
+            if (this.classList.contains('flipped')) return;
+            if (this === flippedCards[0]) return;
+
+            this.classList.add('flipped');
+            flippedCards.push(this);
+
+            if (flippedCards.length === 2) {
+                checkMatch();
+            }
+        }
+
+        function checkMatch() {
+            moves++;
+            document.getElementById('moves').textContent = moves;
+            isLockBoard = true;
+
+            const [card1, card2] = flippedCards;
+            const isMatch = card1.dataset.name === card2.dataset.name;
+
+            if (isMatch) {
+                disableCards();
+            } else {
+                unflipCards();
+            }
+        }
+
+        function disableCards() {
+            flippedCards[0].querySelector('.card-front').classList.add('matched');
+            flippedCards[1].querySelector('.card-front').classList.add('matched');
+            
+            matchedPairs++;
+            flippedCards = [];
+            isLockBoard = false;
+
+            if (matchedPairs === COMPONENTS.length) {
+                victory();
+            }
+        }
+
+        function unflipCards() {
+            setTimeout(() => {
+                flippedCards[0].classList.remove('flipped');
+                flippedCards[1].classList.remove('flipped');
+                flippedCards = [];
+                isLockBoard = false;
+            }, 1000);
+        }
+
+        function startTimer() {
+            clearInterval(timerInterval);
+            timerSeconds = 0;
+            timerInterval = setInterval(() => {
+                timerSeconds++;
+                const mins = Math.floor(timerSeconds / 60).toString().padStart(2, '0');
+                const secs = (timerSeconds % 60).toString().padStart(2, '0');
+                document.getElementById('timer').textContent = `${mins}:${secs}`;
+            }, 1000);
+        }
+
+        function resetStats() {
+            moves = 0;
+            matchedPairs = 0;
+            document.getElementById('moves').textContent = '0';
+            document.getElementById('timer').textContent = '00:00';
+            flippedCards = [];
+            isLockBoard = false;
+        }
+
+        function victory() {
+            clearInterval(timerInterval);
+            const time = document.getElementById('timer').textContent;
+            document.getElementById('final-stats').textContent = `Completado en ${moves} movimientos y un tiempo de ${time}`;
+            document.getElementById('win-modal').classList.remove('hidden');
+            document.getElementById('win-modal').classList.add('flex');
+        }
+
+        document.getElementById('reset-btn').addEventListener('click', () => {
+            if (confirm('¿Reiniciar el juego?')) {
+                initGame();
+            }
+        });
+
+        // Iniciar el juego al cargar
+        window.onload = initGame;
+    </script>
+</body>
+</html>
+
+```
